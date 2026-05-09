@@ -1,0 +1,143 @@
+const AuthService = require('../services/AuthService');
+const RegisterResponseDto = require('../dtos/response/RegisterResponseDto');
+const VerifyOtpResponseDto = require('../dtos/response/VerifyOtpResponseDto');
+const LoginResponseDto = require('../dtos/response/LoginResponseDto');
+const ForgotPasswordResponseDto = require('../dtos/response/ForgotPasswordResponseDto');
+const ResetPasswordResponseDto = require('../dtos/response/ResetPasswordResponseDto');
+import Jwt from '../services/JwtService';
+
+const AuthController = {
+    register: async (req, res) => {
+        try {
+            await AuthService.register(req.dto);
+            return res.status(201).json(RegisterResponseDto.ok());
+        } catch (error) {
+            return res.status(error.statusCode || 500).json(
+                RegisterResponseDto.fail(error.message || 'Đã xảy ra lỗi. Vui lòng thử lại.')
+            );
+        }
+    },
+
+    verifyOtp: async (req, res) => {
+        try {
+            await AuthService.verifyOtp(req.dto);
+            return res.status(200).json(VerifyOtpResponseDto.ok());
+        } catch (error) {
+            return res.status(error.statusCode || 500).json(
+                VerifyOtpResponseDto.fail(error.message || 'Đã xảy ra lỗi. Vui lòng thử lại.')
+            );
+        }
+    },
+
+    login: async (req, res) => {
+        try {
+            const { accessToken, refreshToken } = await AuthService.login(req.dto);
+
+            res.cookie('accessToken', accessToken, {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === 'production',
+                sameSite: 'Strict',
+                maxAge: 15 * 60 * 1000
+            });
+
+            res.cookie('refreshToken', refreshToken, {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === 'production',
+                sameSite: 'Strict',
+                maxAge: 7 * 24 * 60 * 60 * 1000
+            });
+
+            const data = await Jwt.verifyToken(accessToken);
+
+            if (!data) {
+                return res.status(401).json(LoginResponseDto.fail('Token không hợp lệ. Vui lòng đăng nhập lại.'));
+            }
+
+            if (data.role == 'ADMIN') {
+                data.url = '/admin/profile';
+            }
+            if (data.role == 'USER') {
+                data.url = '/user/profile';
+            }
+
+            return res.status(200).json(LoginResponseDto.ok(data));
+        } catch (error) {
+            return res.status(error.statusCode || 500).json(
+                LoginResponseDto.fail(error.message || 'Đã xảy ra lỗi. Vui lòng thử lại.')
+            );
+        }
+    },
+
+    refreshToken: async (req, res) => {
+        try {
+            const refreshToken = req.cookies.refreshToken;
+
+            console.log('Received refresh token:', refreshToken);
+
+            if (!refreshToken) {
+                return res.status(401).json({ success: false, message: 'Không tìm thấy refresh token. Vui lòng đăng nhập lại.' });
+            }
+
+
+
+            const { accessToken, refreshToken: newRefreshToken } = await AuthService.refreshToken(refreshToken);
+
+
+            res.cookie('accessToken', accessToken, {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === 'production',
+                sameSite: 'Strict',
+                maxAge: 15 * 60 * 1000
+            });
+
+            res.cookie('refreshToken', newRefreshToken, {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === 'production',
+                sameSite: 'Strict',
+                maxAge: 7 * 24 * 60 * 60 * 1000
+            });
+
+            const data = await Jwt.verifyToken(accessToken);
+
+            if (!data) {
+                return res.status(401).json(LoginResponseDto.fail('Token không hợp lệ. Vui lòng đăng nhập lại.'));
+            }
+
+            if (data.role == 'ADMIN') {
+                data.url = '/admin/profile';
+            }
+            if (data.role == 'USER') {
+                data.url = '/user/profile';
+            }
+
+            return res.status(200).json(LoginResponseDto.ok(data));
+
+
+        } catch (error) {
+            return res.status(error.statusCode || 500).json({ success: false, message: error.message || 'Đã xảy ra lỗi. Vui lòng thử lại.' });
+        }
+    },
+    forgotPassword: async (req, res) => {
+        try {
+            await AuthService.forgotPassword(req.dto);
+            return res.status(200).json(ForgotPasswordResponseDto.ok());
+        } catch (error) {
+            return res.status(error.statusCode || 500).json(
+                ForgotPasswordResponseDto.fail(error.message || 'Đã xảy ra lỗi. Vui lòng thử lại.')
+            );
+        }
+    },
+
+    resetPassword: async (req, res) => {
+        try {
+            await AuthService.resetPassword(req.dto);
+            return res.status(200).json(ResetPasswordResponseDto.ok());
+        } catch (error) {
+            return res.status(error.statusCode || 500).json(
+                ResetPasswordResponseDto.fail(error.message || 'Đã xảy ra lỗi. Vui lòng thử lại.')
+            );
+        }
+    },
+};
+
+module.exports = AuthController;
